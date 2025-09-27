@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cotton Collector Adventure</title>
+<style>
+  body { margin:0; font-family: Arial, sans-serif; background:#222; color:#eee; overflow:hidden; }
+  canvas { background:#333; display:block; margin:0 auto; }
+  #info { position:absolute; top:10px; right:10px; color:yellow; font-size:22px; }
+  #info p { margin:5px 0; }
+  #message { position:absolute; top:10%; left:50%; transform:translateX(-50%); color:yellow; font-size:28px; text-align:center; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="600" height="600"></canvas>
+<div id="info">
+  <p>Cotton Collected: <span id="ballsCount">0</span></p>
+  <p>Items: <span id="itemsCount">0</span></p>
+  <p>Trades Done: <span id="tradesCount">0</span></p>
+  <p>Movement Speed: <span id="speedCount">1.0</span>x</p>
+  <p>HP: <span id="hpCount">5</span></p>
+</div>
+<div id="message"></div>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const infoBalls = document.getElementById('ballsCount');
+const infoItems = document.getElementById('itemsCount');
+const infoTrades = document.getElementById('tradesCount');
+const infoSpeed = document.getElementById('speedCount');
+const infoHP = document.getElementById('hpCount');
+const messageDiv = document.getElementById('message');
+
+// Load custom images
+const playerImg = new Image();
+playerImg.src = 'player.png'; // Replace with your player image path
+
+const farmerImg = new Image();
+farmerImg.src = 'farmer.png'; // Replace with your farmer image path
+
+const groundImg = new Image();
+groundImg.src = 'ground.png'; // Replace with your ground image path
+
+let balls = 0;
+let items = 0;
+let trades = 0;
+let movementSpeed = 1.0;
+let baseSpeed = 4;
+let hp = 5;
+let canMoveHorizontally = true;
+let gameOver = false;
+
+const player = { x:300, y:300, size:40 };
+const farmer = { x:50, y:50, size:50 };
+let keysPressed = {};
+let cottonPlants = [];
+let requiredCottonForTrade = 5;
+let tradeState = 0;
+
+function spawnCotton(){
+  cottonPlants = [];
+  for(let i=0;i<10;i++){
+    cottonPlants.push({x: Math.random()*560+20, y: Math.random()*560+20, size:20});
+  }
+}
+spawnCotton();
+setInterval(spawnCotton, 12000);
+
+function drawPlayer(){
+  if(playerImg.complete && playerImg.naturalWidth>0){
+    ctx.drawImage(playerImg, player.x-player.size/2, player.y-player.size/2, player.size, player.size);
+  } else {
+    ctx.fillStyle = 'black';
+    ctx.fillRect(player.x-player.size/2, player.y-player.size/2, player.size, player.size);
+  }
+}
+
+function drawFarmer(){
+  if(farmerImg.complete && farmerImg.naturalWidth>0){
+    ctx.drawImage(farmerImg, farmer.x-farmer.size/2, farmer.y-farmer.size/2, farmer.size, farmer.size);
+  } else {
+    ctx.fillStyle = 'green';
+    ctx.fillRect(farmer.x-farmer.size/2, farmer.y-farmer.size/2, farmer.size, farmer.size);
+  }
+}
+
+function drawGround(){
+  if(groundImg.complete && groundImg.naturalWidth>0){
+    ctx.drawImage(groundImg, 0, 0, canvas.width, canvas.height);
+  } else {
+    ctx.fillStyle = '#555';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function drawCotton(){
+  cottonPlants.forEach(c=>{
+    ctx.fillStyle='white';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.size, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='green';
+    ctx.fillRect(c.x-3, c.y, 6, 12);
+  });
+}
+
+function draw(){
+  drawGround();
+  drawCotton();
+  drawFarmer();
+  drawPlayer();
+}
+
+function update(){
+  if(gameOver) return;
+  let speed = baseSpeed * movementSpeed;
+
+  if(keysPressed['w']) player.y -= speed;
+  if(keysPressed['s']) player.y += speed;
+  if(keysPressed['a'] && canMoveHorizontally) player.x -= speed;
+  if(keysPressed['d'] && canMoveHorizontally) player.x += speed;
+
+  if(player.x<player.size/2) player.x=player.size/2;
+  if(player.x>canvas.width-player.size/2) player.x=canvas.width-player.size/2;
+  if(player.y<player.size/2) player.y=player.size/2;
+  if(player.y>canvas.height-player.size/2) player.y=canvas.height-player.size/2;
+}
+
+// Normalize keys to lowercase
+document.addEventListener('keydown', e=>{ keysPressed[e.key.toLowerCase()]=true; });
+document.addEventListener('keyup', e=>{ keysPressed[e.key.toLowerCase()]=false; });
+
+document.addEventListener('keydown', e=>{
+  if(gameOver) return;
+
+  if(e.key===' '){
+    cottonPlants = cottonPlants.filter(c=>{
+      let dx = player.x - c.x;
+      let dy = player.y - c.y;
+      let dist = Math.sqrt(dx*dx+dy*dy);
+      if(dist < player.size/2 + c.size){
+        balls++;
+        infoBalls.innerText = balls;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  if(e.key.toLowerCase()==='e'){
+    let dx = player.x - farmer.x;
+    let dy = player.y - farmer.y;
+    if(Math.sqrt(dx*dx+dy*dy)<50){
+      if(tradeState===0){
+        messageDiv.style.fontSize='30px';
+        messageDiv.style.top='5%';
+        messageDiv.innerText = `Farmer says: I want ${requiredCottonForTrade} cotton.`;
+        tradeState=1;
+      } else if(tradeState===1){
+        if(balls>=requiredCottonForTrade){
+          balls -= requiredCottonForTrade;
+          items++;
+          trades++;
+          hp +=2;
+          movementSpeed = Math.max(0.1, movementSpeed - 0.1);
+          requiredCottonForTrade += 1;
+          canMoveHorizontally = false;
+          setTimeout(()=>{ canMoveHorizontally=true; messageDiv.innerText=''; }, 2000);
+          infoBalls.innerText = balls;
+          infoItems.innerText = items;
+          infoTrades.innerText = trades;
+          infoSpeed.innerText = movementSpeed.toFixed(1);
+          infoHP.innerText = hp;
+          messageDiv.innerText = 'Trade successful! +2 HP';
+        } else {
+          hp--;
+          infoHP.innerText = hp;
+          if(hp<=0){
+            gameOver = true;
+            messageDiv.innerText = 'GAME OVER, YOU STUPID';
+            messageDiv.style.fontSize='48px';
+            messageDiv.style.top='40%';
+          } else {
+            messageDiv.innerText = 'Not enough cotton! You lost 1 HP.';
+          }
+        }
+        tradeState=0;
+      }
+    }
+  }
+});
+
+function gameLoop(){ update(); draw(); requestAnimationFrame(gameLoop); }
+gameLoop();
+</script>
+</body>
+</html>
